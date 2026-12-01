@@ -231,3 +231,72 @@ test("new staff uses an exact salary start date and previews the joining month",
   fireEvent.click(screen.getByRole("button", { name: "Save staff" }));
   await waitFor(() => assert.equal(input?.startDate, "2020-12-15"));
 });
+
+test("advance form previews balance and submits dated payment details", async () => {
+  const { PayrollDialog } = await import("./payroll-dialog");
+  let input: Record<string, unknown> | undefined;
+  let endpoint = "";
+  globalThis.fetch = async (url, init) => {
+    endpoint = String(url);
+    if (init?.method === "POST") input = JSON.parse(String(init.body));
+    return ok({});
+  };
+  render(
+    <PayrollDialog
+      action="advance"
+      row={{
+        ...row,
+        status: "UNPAID",
+        totalPayable: 30000,
+        advanceTotal: 8000,
+        balanceDue: 22000,
+      }}
+      month="2026-01"
+      token="sample-token"
+      onClose={() => {}}
+      onSaved={() => {}}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Advance amount (₹)"), {
+    target: { value: "10000" },
+  });
+  fireEvent.change(screen.getByLabelText("Advance date"), {
+    target: { value: "2026-01-22" },
+  });
+  fireEvent.change(screen.getByLabelText("Payment mode"), {
+    target: { value: "UPI" },
+  });
+  assert.ok(screen.getByText("₹12,000.00"));
+  fireEvent.click(screen.getByRole("button", { name: "Save advance" }));
+  await waitFor(() => assert.equal(input?.amount, 10000));
+  assert.equal(input?.date, "2026-01-22");
+  assert.equal(input?.mode, "UPI");
+  assert.ok(endpoint.endsWith("/advances"));
+});
+test("salary settlement submits remaining amount after advances", async () => {
+  const { PayrollDialog } = await import("./payroll-dialog");
+  let input: Record<string, unknown> | undefined;
+  globalThis.fetch = async (_url, init) => {
+    if (init?.method === "POST") input = JSON.parse(String(init.body));
+    return ok({});
+  };
+  render(
+    <PayrollDialog
+      action="pay"
+      row={{
+        ...row,
+        status: "UNPAID",
+        totalPayable: 30000,
+        advanceTotal: 18000,
+        balanceDue: 12000,
+      }}
+      month="2026-01"
+      token="sample-token"
+      onClose={() => {}}
+      onSaved={() => {}}
+    />,
+  );
+  assert.ok(screen.getByText("₹12,000.00"));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm paid" }));
+  await waitFor(() => assert.equal(input?.expectedTotal, 12000));
+});

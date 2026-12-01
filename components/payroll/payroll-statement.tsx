@@ -8,7 +8,7 @@ import {
 } from "@/components/decoration/expenses/shared";
 import { money } from "@/lib/decoration/expenses/domain";
 import { deletePayrollEntry, fetchPayrollStatement } from "@/lib/payroll/api";
-import { PayrollStatement } from "@/lib/payroll/domain";
+import { PayrollStatement, payrollBalance } from "@/lib/payroll/domain";
 export function StaffPayrollStatement({
   token,
   id,
@@ -29,7 +29,7 @@ export function StaffPayrollStatement({
     [reload, setReload] = useState(0),
     [removing, setRemoving] = useState(""),
     [confirm, setConfirm] = useState<{
-      kind: "overtime" | "leaves";
+      kind: "overtime" | "leaves" | "advances";
       id: string;
     } | null>(null);
   useEffect(() => {
@@ -74,7 +74,7 @@ export function StaffPayrollStatement({
       <div role="dialog" aria-modal="true" aria-label="Staff salary statement">
         <CommonModal
           title={data?.row.staff.name ?? "Staff statement"}
-          description={`${month} · Salary, overtime and leave history`}
+          description={`${month} · Salary, advance, overtime and leave history`}
           onClose={onClose}
           zIndexClassName="z-[80]"
           widthClassName="max-w-2xl"
@@ -101,14 +101,25 @@ export function StaffPayrollStatement({
                     <span>
                       {data.row.status === "PAID"
                         ? "Recorded salary paid"
-                        : "Salary payable"}
+                        : "Pending salary"}
                     </span>
-                    <strong>{money(data.row.totalPayable)}</strong>
+                    <strong>
+                      {money(
+                        data.row.status === "PAID"
+                          ? data.row.totalPayable
+                          : payrollBalance(data.row),
+                      )}
+                    </strong>
                   </div>
                   <p className="payroll-help">
                     Base {money(data.row.baseSalary)} + overtime{" "}
                     {money(data.row.overtimeTotal)} · {data.row.leaveDays} leave
                     days (record only)
+                  </p>
+                  <p className="payroll-help">
+                    Total salary {money(data.row.totalPayable)} · Advances paid{" "}
+                    {money(data.row.advanceTotal ?? 0)} · Pending{" "}
+                    {money(payrollBalance(data.row))}
                   </p>
                   <p className="payroll-help">
                     Salary starts{" "}
@@ -122,10 +133,56 @@ export function StaffPayrollStatement({
                   </p>
                   {data.payment && (
                     <p className="payroll-notice">
-                      Paid on {financialDate(data.payment.paidDate)} ·{" "}
+                      Final settlement{" "}
+                      {money(
+                        data.payment.settlementAmount ??
+                          data.payment.totalPayable,
+                      )}{" "}
+                      on {financialDate(data.payment.paidDate)} ·{" "}
                       {paymentMode(data.payment.mode)}
                       {data.payment.remark ? ` · ${data.payment.remark}` : ""}
                     </p>
+                  )}
+                  <h3>
+                    Advance history{" "}
+                    <span className="finance-count">
+                      {data.advances?.length ?? 0}
+                    </span>
+                  </h3>
+                  {!data.advances?.length ? (
+                    <p className="payroll-help">
+                      No advances recorded this month.
+                    </p>
+                  ) : (
+                    <ul className="finance-ledger-list">
+                      {data.advances.map((entry) => (
+                        <li key={entry.id} className="finance-ledger-row">
+                          <div className="finance-row-title">
+                            {financialDate(entry.date)}
+                          </div>
+                          <strong className="finance-row-amount">
+                            {money(entry.amount)}
+                          </strong>
+                          <div className="finance-row-details">
+                            {paymentMode(entry.mode)}
+                            {entry.remark && <p>{entry.remark}</p>}
+                            {entry.recordedBy && (
+                              <p>Recorded by {entry.recordedBy}</p>
+                            )}
+                          </div>
+                          {canManage && data.row.status !== "PAID" && (
+                            <button
+                              className="finance-edit"
+                              onClick={() =>
+                                setConfirm({ kind: "advances", id: entry.id })
+                              }
+                            >
+                              Remove advance
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
                   )}
                   <h3>
                     Overtime history{" "}
@@ -210,7 +267,11 @@ export function StaffPayrollStatement({
                     <div className="payroll-confirm" role="alert">
                       <p>
                         Remove this{" "}
-                        {confirm.kind === "leaves" ? "leave" : "overtime"}{" "}
+                        {confirm.kind === "leaves"
+                          ? "leave"
+                          : confirm.kind === "advances"
+                            ? "advance"
+                            : "overtime"}{" "}
                         entry? The change will be recorded in audit history.
                       </p>
                       <div>

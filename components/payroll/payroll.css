@@ -188,7 +188,7 @@
 }
 .payroll-staff-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 .payroll-quick,
@@ -529,4 +529,13 @@
     grid-column: auto;
     gap: 12px;
   }
+}
+
+.payroll-pay-breakdown strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: right;
+}
+.payroll-calculation > * {
+  min-width: 0;
 }

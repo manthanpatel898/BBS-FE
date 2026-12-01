@@ -88,7 +88,7 @@ export const payStaffSalary = (
   });
 export const deletePayrollEntry = (
   token: string,
-  kind: "overtime" | "leaves",
+  kind: "overtime" | "leaves" | "advances",
   id: string,
 ) =>
   authorizedRequest(`${base}/${kind}/${encodeURIComponent(id)}`, token, {
@@ -104,3 +104,13 @@ export const exportPayroll = (
     `${base}/export?${new URLSearchParams({ month, ...(includeArchived ? { includeArchived: "true" } : {}), ...(search.trim() ? { search: search.trim() } : {}) })}`,
     token,
   );
+
+export const addStaffAdvance = (
+  token: string,
+  id: string,
+  input: { date: string; amount: number; mode: string; remark?: string },
+) =>
+  authorizedRequest(`${base}/staff/${encodeURIComponent(id)}/advances`, token, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });

@@ -11,6 +11,7 @@ import {
   paymentMode,
 } from "@/components/decoration/expenses/shared";
 import {
+  addStaffAdvance,
   addStaffLeave,
   addStaffOvertime,
   createPayrollStaff,
@@ -19,11 +20,18 @@ import {
 } from "@/lib/payroll/api";
 import {
   PayrollRow,
+  payrollBalance,
   leaveEndDate,
   joiningSalaryPreview,
   overtimePreview,
 } from "@/lib/payroll/domain";
-export type PayrollAction = "staff" | "edit" | "overtime" | "leave" | "pay";
+export type PayrollAction =
+  | "staff"
+  | "edit"
+  | "overtime"
+  | "leave"
+  | "pay"
+  | "advance";
 export function PayrollDialog({
   action,
   row,
@@ -110,6 +118,7 @@ export function PayrollDialog({
     overtime: "Add overtime",
     leave: "Add leave",
     pay: "Mark salary paid",
+    advance: "Pay advance",
   }[action];
   const preview = overtimePreview(mode, amount, hours, rate),
     endDate = leaveEndDate(date, days);
@@ -161,22 +170,43 @@ export function PayrollDialog({
           remark,
         });
       }
+      if (action === "advance" && row) {
+        const value = Number(amount);
+        if (
+          !Number.isFinite(value) ||
+          value <= 0 ||
+          value > payrollBalance(row)
+        )
+          throw new Error(
+            "Enter an advance within the remaining salary balance.",
+          );
+        if (date.slice(0, 7) !== month)
+          throw new Error("Choose a date in the selected payroll month.");
+        await addStaffAdvance(token, row.staff.id, {
+          date,
+          amount: value,
+          mode: payment,
+          remark,
+        });
+      }
       if (action === "pay" && row)
         await payStaffSalary(token, row.staff.id, {
           month,
           paidDate: date,
           mode: payment,
           remark,
-          expectedTotal: row.totalPayable,
+          expectedTotal: payrollBalance(row),
         });
       onSaved(
-        action === "leave"
-          ? "Leave recorded. Salary is unchanged."
-          : action === "overtime"
-            ? "Overtime added."
-            : action === "pay"
-              ? "Salary payment recorded."
-              : "Staff details saved.",
+        action === "advance"
+          ? "Salary advance recorded."
+          : action === "leave"
+            ? "Leave recorded. Salary is unchanged."
+            : action === "overtime"
+              ? "Overtime added."
+              : action === "pay"
+                ? "Salary payment recorded."
+                : "Staff details saved.",
       );
     } catch (reason) {
       setError(
@@ -432,6 +462,84 @@ export function PayrollDialog({
                 </div>
               </>
             )}
+            {action === "advance" && row && (
+              <>
+                <div className="payroll-calculation">
+                  <span>Remaining salary</span>
+                  <strong>{money(payrollBalance(row))}</strong>
+                </div>
+                <label>
+                  Advance amount (₹)
+                  <input
+                    required
+                    type="number"
+                    inputMode="decimal"
+                    min="0.01"
+                    max={payrollBalance(row)}
+                    step="0.01"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    className="finance-field"
+                  />
+                </label>
+                <div className="payroll-form-grid">
+                  <label>
+                    Advance date
+                    <input
+                      required
+                      type="date"
+                      min={
+                        row.staff.startDate &&
+                        row.staff.startDate > `${month}-01`
+                          ? row.staff.startDate
+                          : `${month}-01`
+                      }
+                      max={
+                        month === indiaToday().slice(0, 7)
+                          ? indiaToday()
+                          : new Date(
+                              Date.UTC(
+                                Number(month.slice(0, 4)),
+                                Number(month.slice(5)),
+                                0,
+                              ),
+                            )
+                              .toISOString()
+                              .slice(0, 10)
+                      }
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="finance-field"
+                    />
+                  </label>
+                  <label>
+                    Payment mode
+                    <select
+                      value={payment}
+                      onChange={(e) => setPayment(e.target.value)}
+                      className="finance-field"
+                    >
+                      {EXPENSE_MODES.map((value) => (
+                        <option key={value} value={value}>
+                          {paymentMode(value)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="payroll-calculation" aria-live="polite">
+                  <span>Balance after advance</span>
+                  <strong>
+                    {money(payrollBalance(row) - (Number(amount) || 0))}
+                  </strong>
+                </div>
+                <p className="payroll-help">
+                  Record money already given to this staff member. This advance
+                  is deducted from this month’s salary; it does not transfer
+                  money.
+                </p>
+              </>
+            )}
             {action === "leave" && (
               <>
                 <div className="payroll-form-grid">
@@ -486,8 +594,12 @@ export function PayrollDialog({
                     <strong>{money(row.overtimeTotal)}</strong>
                   </div>
                   <div>
-                    <span>Total to record as paid</span>
-                    <strong>{money(row.totalPayable)}</strong>
+                    <span>Advances already paid</span>
+                    <strong>{money(row.advanceTotal ?? 0)}</strong>
+                  </div>
+                  <div>
+                    <span>Remaining to record as paid</span>
+                    <strong>{money(payrollBalance(row))}</strong>
                   </div>
                 </div>
                 {row.proration?.isProrated && (
@@ -561,11 +673,13 @@ export function PayrollDialog({
                 ? "Saving…"
                 : action === "pay"
                   ? "Confirm paid"
-                  : action === "leave"
-                    ? "Save leave"
-                    : action === "overtime"
-                      ? "Save overtime"
-                      : "Save staff"}
+                  : action === "advance"
+                    ? "Save advance"
+                    : action === "leave"
+                      ? "Save leave"
+                      : action === "overtime"
+                        ? "Save overtime"
+                        : "Save staff"}
             </button>
           </footer>
         </section>

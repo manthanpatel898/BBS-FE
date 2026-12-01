@@ -37,6 +37,8 @@ export type PayrollPayment = {
   baseSalary: number;
   overtimeTotal: number;
   totalPayable: number;
+  advanceTotal?: number;
+  settlementAmount?: number;
 };
 export type PayrollRow = {
   proration?: SalaryProration;
@@ -44,6 +46,8 @@ export type PayrollRow = {
   baseSalary: number;
   overtimeTotal: number;
   totalPayable: number;
+  advanceTotal?: number;
+  balanceDue?: number;
   leaveDays: number;
   status: "UNPAID" | "PAID";
   payment?: PayrollPayment | null;
@@ -59,6 +63,10 @@ export type OvertimeEntry = {
   remark?: string;
   recordedBy?: string;
 };
+export type AdvanceEntry = Omit<OvertimeEntry, "mode"> & { mode: string };
+export const payrollBalance = (row: PayrollRow) =>
+  row.balanceDue ??
+  (row.status === "PAID" ? 0 : row.totalPayable - (row.advanceTotal ?? 0));
 export type LeaveEntry = {
   id: string;
   staffId: string;
@@ -69,6 +77,7 @@ export type LeaveEntry = {
 };
 export type PayrollStatement = {
   row: PayrollRow;
+  advances?: AdvanceEntry[];
   overtime: OvertimeEntry[];
   leaves: LeaveEntry[];
   payment?: PayrollPayment | null;
@@ -77,6 +86,7 @@ export type PayrollSummary = {
   baseSalary: number;
   overtime: number;
   totalPayable: number;
+  advances?: number;
   paid: number;
   pending: number;
   staffCount: number;

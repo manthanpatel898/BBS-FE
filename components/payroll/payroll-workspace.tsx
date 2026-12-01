@@ -9,6 +9,7 @@ import { exportPayroll, fetchPayroll } from "@/lib/payroll/api";
 import {
   PayrollResponse,
   PayrollRow,
+  payrollBalance,
   payrollAvailable,
 } from "@/lib/payroll/domain";
 import { PayrollAction, PayrollDialog } from "./payroll-dialog";
@@ -100,6 +101,9 @@ export function StaffPayrollWorkspace() {
           "Salary for this month",
           "Overtime pay",
           "Salary payable",
+          "Advances paid",
+          "Pending balance",
+          "Final settlement",
           "Leave days (record only)",
           "Payment status",
           "Paid date",
@@ -115,6 +119,10 @@ export function StaffPayrollWorkspace() {
           row.baseSalary,
           row.overtimeTotal,
           row.totalPayable,
+          row.advanceTotal ?? 0,
+          payrollBalance(row),
+          row.payment?.settlementAmount ??
+            (row.status === "PAID" ? row.totalPayable : ""),
           row.leaveDays,
           row.status,
           row.payment?.paidDate ?? "",
@@ -159,7 +167,7 @@ export function StaffPayrollWorkspace() {
           <p className="finance-eyebrow">People &amp; pay</p>
           <h1>Staff Payroll</h1>
           <p className="payroll-subtitle">
-            Salary + overtime. Leave is record only.
+            Salary + overtime, less advances. Leave is record only.
           </p>
         </div>
         {manage && (
@@ -302,7 +310,11 @@ export function StaffPayrollWorkspace() {
                 <span
                   className={`payroll-status ${row.status === "PAID" ? "is-paid" : ""}`}
                 >
-                  {row.status === "PAID" ? "Paid" : "Unpaid"}
+                  {row.status === "PAID"
+                    ? "Paid"
+                    : (row.advanceTotal ?? 0) > 0
+                      ? "Advance paid"
+                      : "Unpaid"}
                 </span>
               </div>
               <dl className="payroll-staff-amounts">
@@ -317,10 +329,14 @@ export function StaffPayrollWorkspace() {
                   </dd>
                 </div>
                 <div className="payroll-payable">
-                  <dt>Payable</dt>
-                  <dd>{money(row.totalPayable)}</dd>
+                  <dt>Pending</dt>
+                  <dd>{money(payrollBalance(row))}</dd>
                 </div>
               </dl>
+              <p className="payroll-help">
+                Total {money(row.totalPayable)} · Advances paid{" "}
+                {money(row.advanceTotal ?? 0)}
+              </p>
               {row.proration?.isProrated && (
                 <p className="payroll-help">
                   {money(row.proration.monthlySalary)} ×{" "}
@@ -330,6 +346,19 @@ export function StaffPayrollWorkspace() {
               <div className="payroll-staff-actions">
                 {manage && (
                   <>
+                    <button
+                      disabled={
+                        loading ||
+                        row.status === "PAID" ||
+                        !row.staff.isActive ||
+                        payrollBalance(row) <= 0 ||
+                        month > indiaToday().slice(0, 7)
+                      }
+                      className="payroll-quick"
+                      onClick={() => setAction({ kind: "advance", row })}
+                    >
+                      Pay advance
+                    </button>
                     <button
                       disabled={loading}
                       className="payroll-quick"
@@ -378,6 +407,7 @@ export function StaffPayrollWorkspace() {
                       disabled={
                         loading ||
                         row.totalPayable <= 0 ||
+                        payrollBalance(row) < 0 ||
                         month > indiaToday().slice(0, 7)
                       }
                       onClick={() => setAction({ kind: "pay", row })}
